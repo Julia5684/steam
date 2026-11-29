@@ -17,6 +17,8 @@ def desired_text(root, config):
         supervisor = config["supervisor"]
         agent = config["agents"][supervisor["agent"]]
         model, level = supervisor["model"], supervisor["level"]
+        entry = agent["models"].get(model, [])
+        levels = entry["levels"] if isinstance(entry, dict) else entry
         valid = (
             agent.get("enabled", True)
             and agent["adapter"] == "claude"
@@ -24,7 +26,7 @@ def desired_text(root, config):
             and (model == "inherit" or model in agent["models"]
                  and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", model))
             and (level == "inherit" or level in {"low", "medium", "high", "xhigh", "max"})
-            and (model == "inherit" or level == "inherit" or level in agent["models"][model])
+            and (model == "inherit" or level == "inherit" or level in levels)
         )
     except (KeyError, TypeError) as exc:
         raise ValueError("请检查 config.json 的 supervisor 和 agents 配置。") from exc

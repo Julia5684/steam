@@ -348,10 +348,14 @@ class ConcurrentFlowTests(unittest.TestCase):
 
     def historical_config(self):
         old = copy.deepcopy(self.cfg)
+        for agent in old["agents"].values():
+            agent["models"] = {name:model["levels"] for name, model in agent["models"].items()}
         models = old["agents"]["antigravity"]["models"]
+        models.pop("gemini-4-carbon", None)
+        models["gemini-4-hydrogen"] = ["low", "medium", "high"]
         models["gemini-pro-orchestrator"] = ["medium"]
         models["gemini-pro-orchestrator-neon"] = ["high"]
-        old["routes"]["vfx"]["level"] = "medium"
+        old["routes"]["vfx"].update(model="gemini-pro-orchestrator", level="medium")
         old["routes"]["perf_analysis"]["level"] = "high"
         return old
 
@@ -373,9 +377,72 @@ class ConcurrentFlowTests(unittest.TestCase):
             state = flow.read_state(run)
             state["config"] = self.historical_config()
             if rows[0]["route"] != "vfx":
-                state["config"]["routes"]["review"]["level"] = "xhigh"
+                state["config"]["limits"]["max_calls"]["codex"] += 1
             with self.assertRaises(flow.Invalid):
                 flow.compatible_config(state)
+
+    def test_preview_resumes_after_unrelated_route_edits_with_original_bindings(self):
+        pinned = dict(self.row("pinned", "image"), agent="codex", model="gpt-6.2-astra", level="high")
+        steps = flow.validate({"steps":[self.row("analysis"), pinned]}, self.cfg, self.workspace)
+        expected = [flow.binding(self.cfg, step) for step in steps]
+        run = flow.new_run(self.cfg, self.workspace, steps, status="planned")
+        routes = self.cfg["routes"]
+        routes["project_analysis"]["description"] = "Updated planning hint"
+        routes["image"] = dict(routes["documentation"])
+        routes["review"]["level"] = "xhigh"
+        routes["new_route"] = routes.pop("integration")
+        with self.workers(lambda *args, **kwargs: {"status":"success", "summary":"done"}):
+            result = flow.concurrent_advance(run)
+        self.assertEqual(result["status"], "success")
+        for step, expected_binding in zip(result["steps"], expected):
+            self.assertEqual({key:step[key] for key in expected_binding}, expected_binding)
+            self.assertEqual(step["dispatch"], "cli")
+        self.assertEqual(flow.read_state(run)["config"], self.cfg)
+
+    def test_removed_route_blocks_preview_before_dispatch(self):
+        steps = flow.validate({"steps":[self.row("audit", "review")]}, self.cfg, self.workspace)
+        run = flow.new_run(self.cfg, self.workspace, steps, status="planned")
+        del self.cfg["routes"]["review"]
+        with self.assertRaisesRegex(flow.Invalid, r"audit:.*review.*--plan"):
+            flow.concurrent_advance(run, step_id="audit")
+        self.assertEqual(flow.read_state(run)["status"], "planned")
+
+    def test_changed_binding_blocks_retry_before_archiving_receipt(self):
+        run = self.run_for([self.row("fix_image", "image")])
+        with self.workers(lambda *args, **kwargs: {"status":"failed", "summary":"old failure"}):
+            flow.concurrent_advance(run, step_id="fix_image")
+        old_state = flow.read_state(run)
+        retry = dict(flow.saved_spec(old_state), retry=["fix_image"])
+        self.cfg["routes"]["image"] = dict(self.cfg["routes"]["documentation"])
+        with self.assertRaisesRegex(flow.Invalid, r"fix_image:.*image.*--plan"):
+            flow.revise(run, retry)
+        self.assertEqual(flow.read_state(run), old_state)
+        self.assertTrue(run.result_path("fix_image").is_file())
+        self.assertFalse((run.step_dir("fix_image") / "attempts").exists())
+
+    def test_legacy_explicit_effort_must_still_be_available(self):
+        step = dict(self.row("effect", "vfx"), agent="antigravity", model="gemini-pro-orchestrator", level="medium")
+        with self.assertRaisesRegex(flow.Invalid, r"effect:.*level.*--plan"):
+            flow.compatible_config({"config":self.historical_config(), "steps":[step]})
+
+    def test_model_default_annotation_does_not_rebind_a_saved_step(self):
+        route = self.cfg["routes"]["review"]
+        model = self.cfg["agents"][route["agent"]]["models"][route["model"]]
+        model["default"] = route["level"]
+        run = self.run_for([self.row("audit", "review")])
+        model["default"] = "medium"
+        with self.workers(lambda *args, **kwargs: {"status":"success", "summary":"done"}):
+            result = flow.concurrent_advance(run, step_id="audit")
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["steps"][0]["level"], route["level"])
+
+    def test_removed_explicit_model_requires_new_preview(self):
+        step = dict(self.row("investigate"), agent="antigravity", model="gemini-4-hydrogen", level="high")
+        run = self.run_for([step])
+        del self.cfg["agents"]["antigravity"]["models"]["gemini-4-hydrogen"]
+        with self.assertRaisesRegex(flow.Invalid, r"investigate:.*gemini-4-hydrogen.*--plan"):
+            flow.concurrent_advance(run, step_id="investigate")
+        self.assertEqual(flow.read_state(run)["steps"][0]["status"], "pending")
 
     def test_read_write_shared_paths_require_order_only_for_concurrent_runs(self):
         (self.workspace / "shared.txt").write_text("existing input", encoding="utf-8")

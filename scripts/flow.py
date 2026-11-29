@@ -172,15 +172,22 @@ def config():
         require(isinstance(agent.get("enabled", True), bool), f"{name}.enabled must be boolean")
         models = agent.get("models")
         require(isinstance(models, dict) and models, f"{name}.models must be a non-empty object")
-        for model, levels in models.items():
-            require(nonempty(model) and string_list(levels, f"{name}.models.{model}"),
-                    f"{name}.{model} needs at least one level")
+        for model, entry in models.items():
+            field = f"{name}.models.{model}"
+            if isinstance(entry, list):
+                # Array-only configurations never declared a model default.
+                entry = models[model] = {"levels":entry, "default":None}
+            allowed_keys(entry, ("levels","default"), field)
+            levels = string_list(entry.get("levels"), f"{field}.levels")
+            require(nonempty(model) and levels, f"{field} needs at least one level")
+            require("default" in entry and (entry["default"] is None or entry["default"] in levels),
+                    f"{field}.default must be one of its levels or null if unknown")
 
     def binding(name, value):
         require(isinstance(value, dict), f"{name} must be an object")
         a, m, level = (value.get(k) for k in ("agent", "model", "level"))
         require(all(nonempty(v) for v in (a, m, level)), f"{name} requires agent, model and level")
-        require(a in agents and m in agents[a]["models"] and level in agents[a]["models"][m],
+        require(a in agents and m in agents[a]["models"] and level in agents[a]["models"][m]["levels"],
                 f"{name}: unconfigured agent/model/level: {a} / {m} / {level}")
 
     supervisor = data.get("supervisor")
@@ -260,7 +267,7 @@ def validate(spec, cfg, workspace, *, legacy=False, check_refs=True, concurrent=
         agent = route["agent"]
         require(agent in cfg["agents"], f"{sid}: unknown agent {agent}")
         require(route["model"] in cfg["agents"][agent]["models"] and
-                route["level"] in cfg["agents"][agent]["models"][route["model"]],
+                route["level"] in cfg["agents"][agent]["models"][route["model"]]["levels"],
                 f"{sid}: unconfigured agent/model/level")
         require(cfg["agents"][agent].get("enabled", True), f"{sid}: route {route_id} uses disabled agent {agent}")
         counts[agent] = counts.get(agent, 0) + 1
@@ -724,27 +731,29 @@ def compatible_config(state):
     saved = state["config"]
     if current == saved:
         return current
-    # Migrate historical defaults only when this run keeps its actual bindings
-    # and native/CLI dispatch. All other configuration drift is rejected.
+    # A step pins its model and effort through the route or an explicit override.
+    # Compare those below, independently of changes to the model catalog.
     normalized = copy.deepcopy(saved)
+    normalized["routes"] = current["routes"]
+    for name in normalized["agents"].keys() & current["agents"].keys():
+        normalized["agents"][name]["models"] = current["agents"][name]["models"]
     if (normalized.get("supervisor") == {"agent":"claude", "model":"opus", "level":"high"}
             and current.get("supervisor") == {"agent":"claude", "model":"inherit", "level":"inherit"}):
         normalized["supervisor"] = copy.deepcopy(current["supervisor"])
-    models = normalized.get("agents", {}).get("antigravity", {}).get("models", {})
-    for model, old_level in (("gemini-pro-orchestrator", "medium"),
-                             ("gemini-pro-orchestrator-neon", "high")):
-        if models.get(model) == [old_level]:
-            models[model] = ["default"]
-    for route_id, model, old_level in (("vfx", "gemini-pro-orchestrator", "medium"),
-                                       ("perf_analysis", "gemini-pro-orchestrator-neon", "high")):
-        route = normalized.get("routes", {}).get(route_id, {})
-        if (route.get("agent"), route.get("model"), route.get("level")) == ("antigravity", model, old_level):
-            route["level"] = "default"
-    require(normalized == current and
-            all(binding(saved, step) == binding(current, step)
-                and native_step(saved, binding(saved, step)) == native_step(current, binding(current, step))
-                for step in state["steps"]),
-            "Configuration changed since this run was saved; preview the affected plan again")
+    preview = "Use /steam --plan to preview the remaining work again."
+    require(normalized == current, f"Execution configuration changed since this run was saved. {preview}")
+    for step in state["steps"]:
+        route_id = step["route"]
+        label = step.get("id", route_id)
+        require(route_id in current["routes"], f"{label}: saved route {route_id} was removed. {preview}")
+        old = binding(saved, step)
+        new = binding(current, step)
+        require(old == new and native_step(saved, old) == native_step(current, new),
+                f"{label}: binding or dispatch changed for route {route_id}. {preview}")
+        model = current["agents"][new["agent"]]["models"].get(new["model"])
+        require(model is not None, f"{label}: saved model {new['model']} is no longer configured. {preview}")
+        require(new["level"] in model["levels"],
+                f"{label}: saved effort level {new['level']} is no longer configured for {new['model']}. {preview}")
     return current
 
 
@@ -753,6 +762,8 @@ def activate_plan(run, state):
         cfg = compatible_config(state)
         from sync_supervisor import check_synced
         check_synced(ROOT, cfg)
+    except Invalid:
+        raise
     except (OSError, ValueError) as exc:
         raise Invalid(f"{exc}. Update the configuration if needed and preview the plan again.") from exc
     workspace = workspace_path(state["workspace"])
@@ -1116,17 +1127,23 @@ def native_report(file, run, step_id):
 
 
 def show_catalog(cfg, short=False):
-    if short:
-        return {"status":"ok", "supervisor":cfg["supervisor"], "limits":cfg["limits"],
-                "agents":{a:{"adapter":v["adapter"], "models":v["models"]}
-                          for a,v in cfg["agents"].items() if v.get("enabled", True)},
-                "routes":{k:r for k,r in cfg["routes"].items()
-                          if cfg["agents"][r["agent"]].get("enabled",True)}}
+    agents = {}
+    for name, agent in cfg["agents"].items():
+        enabled = agent.get("enabled", True)
+        if short and not enabled:
+            continue
+        agents[name] = {"adapter":agent["adapter"],
+                        "models":{m:entry["levels"] for m, entry in agent["models"].items()},
+                        "model_catalog":agent["models"]}
+        if not short:
+            agents[name]["enabled"] = enabled
+    routes = {}
+    for name, route in cfg["routes"].items():
+        enabled = cfg["agents"][route["agent"]].get("enabled", True)
+        if enabled or not short:
+            routes[name] = route if short else {**route, "enabled":enabled}
     return {"status":"ok", "supervisor":cfg["supervisor"], "limits":cfg["limits"],
-            "agents":{a:{"adapter":v["adapter"], "enabled":v.get("enabled", True), "models":v["models"]}
-                      for a,v in cfg["agents"].items()},
-            "routes":{k:{**r, "enabled":cfg["agents"][r["agent"]].get("enabled", True)}
-                      for k,r in cfg["routes"].items()}}
+            "agents":agents, "routes":routes}
 
 
 def check(cfg, workspace):
@@ -1136,16 +1153,19 @@ def check(cfg, workspace):
         if not agent.get("enabled", True):
             results[name] = {"status":"disabled", "summary":"Disabled in config"}
             continue
-        models = agent["models"]
+        models = {m:entry["levels"] for m, entry in agent["models"].items()}
         if agent["adapter"] == "claude":
             models = {m: [lv for lv in levels if needs_claude_cli(m, lv, cfg["supervisor"])]
                       for m, levels in models.items()}
             models = {m: levels for m, levels in models.items() if levels}
             if not models:
-                results[name] = {"status":"native", "summary":"Handled by the parent Claude session; availability not probed"}
+                results[name] = {"status":"native", "model_catalog":agent["models"],
+                                 "summary":"原生 Claude 的模型目录来自配置快照，实际会话档位和权限由宿主决定。"}
                 continue
         try:
             results[name] = check_worker(name, agent, models, workspace)
+            if agent["adapter"] == "claude":
+                results[name]["model_catalog"] = agent["models"]
         except Exception as e:
             results[name] = {"status":"failed", "summary":f"{type(e).__name__}: {e}"}
     return {"status":"ok" if all(r["status"] in ("ok","success","native","disabled","ready")

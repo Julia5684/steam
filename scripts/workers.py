@@ -444,6 +444,21 @@ def _pin(catalog, model, level):
     return catalog[key]
 
 
+def _agy_model_catalog(agent, models, catalog):
+    # A suffix such as "neon" or "argon" selects a different Orchestrator.
+    # Only match effort names, including any custom names in the local config.
+    effort_names = ("default", "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+    result = {}
+    for model, configured_levels in models.items():
+        candidates = dict.fromkeys((*effort_names, *configured_levels))
+        levels = [level for level in candidates if _catalog_key(model, level) in catalog]
+        entry = agent.get("models", {}).get(model)
+        default = entry.get("default") if isinstance(entry, dict) else None
+        default = default if default in levels else None
+        result[model] = {"levels": levels, "default": default, "default_source": "config" if default else None}
+    return result
+
+
 def _prompt(task):
     image_job = task.get("kind") == "image"
     lines = [
@@ -812,30 +827,33 @@ def check_worker(agent_id, agent, models, workspace):
                 catalog = json.loads(out)["models"]
                 if not isinstance(catalog, list):
                     raise WorkerError("CLI 型号目录格式无效。")
-                visible = {row["slug"]: [entry["effort"] for entry in row.get("supported_reasoning_levels", [])]
-                           for row in catalog if isinstance(row, dict) and row.get("slug") in models}
-                available = {model: [level for level in levels if level in visible.get(model, [])]
-                             for model, levels in models.items()}
-                available = {model: levels for model, levels in available.items() if levels}
+                model_catalog = {model: {"levels": [], "default": None, "default_source": None} for model in models}
+                for row in catalog:
+                    if not isinstance(row, dict) or row.get("slug") not in models:
+                        continue
+                    levels = [entry["effort"] for entry in row["supported_reasoning_levels"]]
+                    default = row.get("default_reasoning_level")
+                    default = default if default in levels else None
+                    model_catalog[row["slug"]] = {
+                        "levels": levels, "default": default, "default_source": "cli" if default else None}
             except (WorkerError, KeyError, TypeError, ValueError):
                 return {"status": "attention", "summary": summary + " 当前 CLI 未提供可解析的型号目录，配置型号与等级尚未确认。",
                         "version": version}
         else:
             summary = f"{version}。登录与模型推理权限在实际任务中核实。"
             catalog = _agy_catalog(command, workspace)
-            available = {}
-            for model, levels in models.items():
-                present = [lv for lv in levels if _catalog_key(model, lv) in catalog]
-                if present:
-                    available[model] = present
+            model_catalog = _agy_model_catalog(agent, models, catalog)
+        available = {model: [level for level in levels if level in model_catalog[model]["levels"]]
+                     for model, levels in models.items()}
+        available = {model: levels for model, levels in available.items() if levels}
         missing = {model: [level for level in levels if level not in available.get(model, [])]
                    for model, levels in models.items()}
         missing = {model: levels for model, levels in missing.items() if levels}
         if missing:
             return {"status": "attention", "summary": summary + " CLI 目录未列出 missing_models 中的配置型号或等级，请核对配置。",
-                    "models": available, "missing_models": missing, "unverified_efforts": {},
+                    "models": available, "model_catalog": model_catalog, "missing_models": missing, "unverified_efforts": {},
                     "version": version}
         return {"status": "success", "summary": summary + verified_summary,
-                "models": available, "version": version}
+                "models": available, "model_catalog": model_catalog, "version": version}
     except (WorkerError, OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError) as exc:
         return _fail(f"{agent_id}：{exc}")

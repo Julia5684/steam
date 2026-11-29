@@ -35,9 +35,25 @@ class SupervisorInheritanceTests(unittest.TestCase):
             self.assertIn("model: sonnet\neffort: medium\n", restored)
 
     def test_fixed_values_still_require_a_configured_combination(self):
+        self.cfg["agents"]["claude"]["models"]["opus"]["levels"].remove("low")
         self.cfg["supervisor"].update(model="opus", level="low")
         with patch.object(flow, "read_json", return_value=self.cfg):
             with self.assertRaises(flow.Invalid):
+                flow.config()
+
+    def test_legacy_array_keeps_levels_without_guessing_a_default(self):
+        self.cfg["agents"]["claude"]["models"]["sonnet"] = ["low", "high"]
+        with patch.object(flow, "read_json", return_value=self.cfg):
+            cfg = flow.config()
+        for short in (False, True):
+            agent = flow.show_catalog(cfg, short=short)["agents"]["claude"]
+            self.assertEqual(agent["models"]["sonnet"], ["low", "high"])
+            self.assertEqual(agent["model_catalog"]["sonnet"], {"levels":["low", "high"], "default":None})
+
+    def test_default_must_be_an_available_level(self):
+        self.cfg["agents"]["codex"]["models"]["gpt-6.2-sol"]["default"] = "unsupported"
+        with patch.object(flow, "read_json", return_value=self.cfg):
+            with self.assertRaisesRegex(flow.Invalid, "default"):
                 flow.config()
 
     def test_model_and_effort_can_inherit_independently(self):
