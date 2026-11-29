@@ -63,7 +63,3 @@ codex-browser --resume "<上次返回的会话ID>" --access write '在同一后�
 三个入口都接受 `--model` 和 `--level`，例如 `agy-ask --copy --model gemini-4-neon --level high "." '核对确认按钮的文案。'`。省略两项时，新任务走路由默认值，Codex 续问沿用上次实际使用的组合；单传新型号按该型号默认档，单传档位沿用当前型号。收到任务补充时可凭实际会话 ID 续问。
 
 运行较久的外部命令在 Desktop 的 **Background tasks** 查看或停止。安装依赖、测试结果、截图或修改的文件由主管核对。Windows 解释器用法、全部专用路由、声明 PNG 等产物、性能复测，以及旧运行恢复，见[执行参考](references/execution.md)。
-
-## 方法来源
-
-多模型分工、独立出方案、文案顾问、操作浏览器和分级审查来自数字生命卡兹克（@Khazix0918）的分享。文章给出了三个自定义命令的职责和调用方式。本仓库提供可安装的独立实现，并适配 Desktop 手动入口、本机 Chrome 和主聊天通知。作者团队使用的远程 Mac、飞书通知、权限约定和交付署名按各自项目的实际配置处理。[原帖](https://x.com/Khazix0918/status/2124680457623425334) · [可读全文](https://threadnavigator.com/thread/2124680457623425334/)

@@ -63,7 +63,3 @@ For multiple URLs, Claude checks the snapshot for each target. For redirects, it
 All three commands accept `--model` and `--level`, for example `agy-ask --copy --model gemini-4-neon --level high "." 'Review the confirmation button label.'`. When you omit both, new tasks use the route defaults and resumed Codex tasks use the last model and level actually used. Specifying only a new model uses that model's default level. Specifying only a level retains the current model. Use the returned session ID when resuming.
 
 View or stop longer-running commands under **Background tasks** in Desktop. Claude checks dependency installation, test results, screenshots, and changed files. The execution reference covers Windows Python selection, specialized routes, declaring PNG and other deliverables, performance retesting, and resuming older runs. [Execution reference (Chinese)](references/execution.md)
-
-## Workflow credits
-
-The model roles, independent planning, copy feedback, browser delegation, and tiered review are based on a workflow shared by 数字生命卡兹克 (@Khazix0918). The article describes the purpose and invocation of three custom commands. This repository provides its own installable implementation for manual Desktop invocation, local Chrome, and notifications in the main chat. The author's team uses a remote Mac and Feishu notifications. Adapt that setup, permissions, and attribution conventions to your own project. [Original post](https://x.com/Khazix0918/status/2124680457623425334) · [Readable copy](https://threadnavigator.com/thread/2124680457623425334/)
