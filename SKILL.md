@@ -1,83 +1,75 @@
 ---
 name: steam
-description: 由 Claude Code Desktop 拆解、派发、跟踪并验收 Claude、Codex、Antigravity 协作任务。
-argument-hint: "[任务 | --plan 任务 | --check | --resume 运行目录 | --result 运行目录]"
+description: 在 Claude Code Desktop 主聊天中处理任务，按交付需要调用原生 Claude、Codex 或 Antigravity，并核对结果。
+argument-hint: "[任务 | --plan 任务 | --check]"
 disable-model-invocation: true
 user-invocable: true
 allowed-tools:
-  - 'Bash(py -3 "${CLAUDE_SKILL_DIR}/scripts/flow.py" *)'
-  - 'Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/flow.py" *)'
-  - 'Write(./.workbench/steam-inputs/*.json)'
-  - 'Edit(./.workbench/steam-inputs/*.json)'
-  - 'Agent(general-purpose)'
+  - 'Bash(py -3 "${CLAUDE_SKILL_DIR}/scripts/flow.py" run *)'
+  - 'Bash(py -3 "${CLAUDE_SKILL_DIR}/scripts/flow.py" catalog *)'
+  - 'Bash(py -3 "${CLAUDE_SKILL_DIR}/scripts/flow.py" check *)'
+  - 'Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/flow.py" run *)'
+  - 'Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/flow.py" catalog *)'
+  - 'Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/flow.py" check *)'
 model: inherit
 ---
 
-在当前主聊天担任主管，接收用户中途的补充和停止指令，只处理本次授权的工作。用自然语言说明分工、重要发现与变更，最后直接交付完整结果。通过 Claude 内置原生子 Agent 调用已有的 Codex、Antigravity CLI。用户直接使用本技能。脚本负责领取步骤、启动 CLI、记录回执、恢复和检查产物。
+在 **Claude Code Desktop 的本地 Code 会话**担任主管，沿用当前聊天的模型和推理设置。若其他客户端通过旧安装加载了此技能，提示用户在 Desktop 本地 Code 会话输入 `/steam 任务`，到此结束。
 
-### 入口
+### 接收任务
 
-参数取 `$ARGUMENTS`。裸命令给简短用法。`--check` 仅执行 `check --workspace "<当前项目>"`。`--result` 查询并展示各项状态。`--resume` 或“继续刚才的任务”沿用对话里的运行目录。没有目录时，用宿主文件工具在当前项目的 `.workbench/steam-run-*/` 中找对应计划，目标有歧义才请用户选择。先查询状态，再恢复原计划。含 Claude 步骤的计划在 Claude Code 中执行，Codex 客户端可以预览保存并给出恢复命令。
+结合本次请求和当前对话确定目标、约束、附件及验收条件。裸命令展示简短用法。`--plan` 只在聊天给出计划，列出负责人、产物、依赖和验收办法，用户随后说“开始”即可在本会话执行。`--check` 运行一次环境检查并说明可用的执行器及缺项。用户询问进度、要求停止或继续时，沿用原聊天的计划和任务句柄。
 
-展示模型目录时，从 `model_catalog` 逐个列出型号、全部 `levels` 和模型 `default`。默认值为 `null` 时标为「未知」，Orchestrator 的 `default` 标为「固定预算」。配置快照和本机检查的来源按结果注明。报告派工时另列步骤实际选用的 `level`。
+每项独立成果只选一位主责。简单任务直接由合适的一方做完，例如一次 Codex 审查只启动一个后台命令。需要几项交付时，使用 Desktop 内置计划或任务清单安排依赖。在同一轮派出可独立完成的工作。依赖上游文件、复现结果或操作同一文件的步骤，等上游交付并核对后再启动。
 
-下文的脚本命令通过技能自带的 `scripts/flow.py` 调用。Windows 使用 `py -3 "${CLAUDE_SKILL_DIR}/scripts/flow.py"`，macOS、Linux 和 WSL 使用 `python3 "${CLAUDE_SKILL_DIR}/scripts/flow.py"`。Codex 用已加载技能的绝对路径和当前 shell。运行目录、计划和回执文件用带引号的路径传递。
+### 选择负责人
 
-将上面展开后的脚本命令原样传给子 Agent，保留引号和路径中的 `/`，使 Bash 匹配本技能声明的工具授权。Windows 上也沿用该拼写。
+用户点名的执行器、模型或档位优先。默认组合和可选档位见技能目录下的 `config.json`。Claude 的工作可直接读取该文件选路由。展示完整目录时可用 `catalog`，逐个列出模型、可选档位和模型默认档，并区分实际派工使用的档位。遇到缺失的模型、工具或项目权限，说明影响并继续独立工作。替换用户指定的模型或执行器、降低能力或改变生图方式时，交由用户决定。
 
-### 分工
-
-用 `catalog --short --workspace "<当前项目>"` 取得路由、已启用的模型和计划 `input_path`。每个可独立验收的产物选一名主责，小任务按单步计划交回执。优先采用用户点名的执行者和模型，核对所需工具与访问条件。其余按主要验收目标选路由，模型与等级取当前目录中的默认绑定。
-
-| 验收目标 | 选路由时的判断，以及要交给主责的要求 |
+| 成果 | 路由和验收重点 |
 | --- | --- |
-| 工程实施与整理 | 已定方案的编码、文稿整理、按原始数值制图用 `implementation`，写明入口、已定口径或数据来源。将现有资源接入业务用 `integration`，约定接口及触发行为。常规缺陷用 `bug_fix`，同一步复现、修复并回归。 |
-| 深度分析与复杂修复 | 状态归属、时序、兼容或数据语义待查时用 `complex_bug`，由诊断者完成获准的修复。架构、调用链或多来源证据判断用 `project_analysis`。用户要求代码审查时用 `review`，交付具体位置、触发条件和后果。 |
-| 图片制作 | 新绘或改绘位图用 `image`，按 `write/image` 声明目标 PNG。在简报写明 `$imagegen`、适用的参考图、尺寸和透明性要求。真实数值图表按数据验收，用 `implementation` 的 `write/files`，包括输出为 PNG 的图表。 |
-| 体验、UI 动画与表达 | 操作反馈或交互手感用 `motion_ux`，设计任务给出可操作时刻和中断行为，要求实现时直接交可运行的局部动画或原型。需要为读者组织信息、写作完整文本时用 `documentation`，写明受众及读完应能做什么。 |
-| 粒子、技术验证与局部性能 | 可触发的粒子等引擎特效用 `vfx`，写明启停、叠加表现和负责的资源。指定技术或接口的可行性用 `tech_validation`，交付最小运行入口及观察结果。单场景或组件的性能诊断用 `perf_analysis`，固定环境和输入，建立基线并做单因素对照。 |
-| 跨组件或跨环境性能归因 | 已有可比基线、跨组件关联或环境差异证据，仍需多轮实验时，直接用 `perf_attribution`，附上采样记录与待区分的假设。已定埋点或采样整理用 `perf_capture`，落实已定位的优化并同口径复测用 `perf_fix`。只派当前问题需要的步骤。 |
-| 通用执行 | 六个专项都未覆盖的独立交付用 `generalist`，例如制作音频或 3D 网格。派发前核实工具、输入和权限，在简报中写明文件规格与验收办法。 |
+| 工程交付 | `implementation` 按既定规格开发、制作资源、整理数据或绘制真实数值图表。`integration` 接入已有成果并验证正常入口。`bug_fix` 和 `complex_bug` 分别处理一般缺陷和涉及状态、时序、数据语义等复杂缺陷，由同一负责人完成获准的修复与回归。 |
+| 分析和审查 | `project_analysis` 梳理架构、调用链、变更影响或多来源证据。`review` 报告问题位置、触发条件与后果。两者默认由 Codex 负责。 |
+| 表现与写作 | Claude 用 `motion_ux` 确定界面的布局、视觉层级、操作反馈与动画，用 `vfx` 设计特效的节奏、层次、触发和中断，用 `documentation` 围绕读者要完成的事写作。特效方案已经确定时，Codex 可直接用 `implementation` 制作或用 `integration` 接入。 |
+| 图片 | `image` 使用 Codex 的内置 `$imagegen` 新绘或改绘位图。简报写明用途、参考图、尺寸及透明性，传入目标 PNG。 |
+| 备选与读者反馈 | Gemini 用 `alternatives` 给出不同方向及其取舍，用 `reader_feedback` 模拟指定读者试读，指出具体的误读位置与原因。 |
+| 对照试作和有界验证 | Gemini 用 `prototype_compare` 在同一触发条件下制作可比较的小样，用 `tech_validation` 验证一个明确的技术假设，交回最小复现入口与观测。需要比选时才为特效安排对照原型。 |
+| 性能 | Codex 用 `perf_capture` 采样、`perf_analysis` 定位局部瓶颈、`perf_attribution` 做跨组件或环境归因、`perf_fix` 优化并复测。确有可独立执行的单变量实验时，Gemini 用 `perf_experiment` 交回基线与实验组的原始测量。 |
+| 其他产物 | `generalist` 承接音频、3D 网格等工作，先核实制作工具、输入与验收条件。 |
 
-专项因模型、工具或额度受阻时，说明具体缺口，继续可独立验收的工作。达到计划总步数或某个执行器的上限时，先合并适合同一次验收的工作。替换用户点名的执行器或模型、改变专属生图方式或需要降低能力时由用户决定。改选可用的等效执行器时，在主聊天说明理由，并在步骤中同时指定目录里的 `agent`、`model`、`level`。
+例如“评审领奖按钮代码”直接交 Codex。“给这段教程做首次阅读反馈”可直接交 Gemini。“设计两个金币爆发效果让我对比，再把选中的版本接到按钮”可以先由 Claude 确定表现和选择标准，由 Gemini 在同一场景试作，等用户选定后由 Codex 接入。
 
-1. 只拆需要分别交付的产物。例如，已有金币纹理时，可由 `vfx` 制作粒子，`integration` 接入按钮。仅当还需新绘纹理时才增加 `image`。先约定事件和文件归属，依赖上游结果、读取对方正在修改的文件或共写同一资源时填写 `needs`。
-2. 把本步的产物、可写范围、上下游约定及上表中适用的验收要求写入 `brief`，包括用户在前文或中途给出的约束。外部执行器只收到本步骤的简报、引用文件和依赖结果。项目内附件列入 `refs`。仅主聊天能看到的材料由主管传递相关内容，工作依赖原件时选择能访问原件的执行方式，或请用户提供可访问的文件。
-3. 将计划写入 `input_path`，执行 `plan --save --workspace "<项目>" --spec "<文件>"`。返回的简报是预览，派工读取已保存的全文。所有 `refs`、`outputs` 使用项目内相对路径。一般指定文件用 `write/files`。事先未知改动文件可用 `write/text`，在简报要求报告 diff 和验证结果。单步用一句话交代任务与执行器，多步列出分工和依赖。宿主提供任务清单时，以实际交付项建条目，续跑更新原条目。`--plan` 在此交付分工、目录和恢复命令。
+### 执行
 
-```json
-{"steps":[{"id":"analyze","route":"project_analysis","brief":"梳理奖励入口与调用链，给出文件与符号依据","needs":[],"access":"read","kind":"text","refs":[],"outputs":[]}]}
-```
+**Claude 的工作**可由符合任务要求的当前会话直接完成。需要独立上下文、指定模型或并行时，使用 Desktop 原生 Agent 直接派发业务任务，传入宿主支持的模型和 effort 字段，写明可写范围与验收要求。用户指定的设置无法落实时，说明具体差项。原生步骤直接使用项目工具并在聊天交付，规划、启动、停止和验收都由 Desktop 处理。
 
-### 派发与跟踪
+**Codex 与 Antigravity 的工作**由主管直接用 Desktop 的后台 Bash 工具启动一次 `run`。用工具的后台选项、可辨认的标题（如“核对发奖幂等性 · Codex”），保存宿主返回的任务句柄。命令本身在该后台任务内前台运行，使 Desktop 能显示输出并停止它。[Desktop 后台任务](https://code.claude.com/docs/en/desktop#watch-background-tasks)
 
-主管维护任务清单，派工时标为进行中，核对交付后标为完成。遇到失败或用户主动停止时保留实际状态。
-
-在同一轮发起所有已就绪、可独立运行的步骤。每项保存步骤 ID、原生任务句柄和可辨认的标题，例如「梳理奖励调用链 · Codex」。主管负责到交付为止。
-
-- **Claude Code 中的 CLI 步骤**。每步派一个内置 `general-purpose` 原生子 Agent，工具名及字段以当前宿主为准，常见为 `Agent` 或 `Task`。在 `description` 填可辨认的任务名及实际执行器，启用后台运行；独立步骤在同轮派发。这个子 Agent 只负责启动、等待和回送结果，可选宿主已提供的轻量型号，例如 `haiku`，否则使用可用的默认型号。它会使用 Claude 额度，实际工作使用计划中选定的外部模型。下面的派工简报由主管填好所有绝对路径后交给子 Agent；每个 ID 只派一次。
-- **原生 Claude 步骤**。先执行 `continue --one-step --step "<ID>" --stream --run-dir "<目录>"`。只有收到新的 `next.claim` 才按 `next` 简报、模型和等级派原生 Agent，按 ID 保存领取码。原生工具不可用时，只有能确认当前会话的实际模型、等级均与该步骤相同时，主管才可直接做。否则据实提交失败原因。需要 Claude CLI 的步骤由上述启动器执行单步命令。
-- **宿主差异**。Claude Code 若按需加载工具，先查找内置 `Agent` 或 `Task`。确实无法派发时，说明哪个步骤受阻，保留计划。在 Codex 等其他客户端运行纯 CLI 计划时，可用该客户端的 Shell 执行同一条单步命令，保存句柄并等待结果。
-
-交给 CLI 子 Agent 的简报
+随技能提供的三个子命令是 `run`、`catalog`、`check`。Windows Bash 使用 `py -3 "${CLAUDE_SKILL_DIR}/scripts/flow.py"`，macOS、Linux 或 WSL 使用 `python3 "${CLAUDE_SKILL_DIR}/scripts/flow.py"`。若默认命令无法启动 Python，可使用本机已经验证可用的 Python 3.10+ 解释器绝对路径，按 Desktop 正常权限执行。
 
 ```text
-你是步骤 <ID> 的启动器。在项目 <项目绝对路径> 中，用 Bash 前台原样执行以下命令一次。
-<py -3 或 python3> "<flow.py>" continue --one-step --step "<ID>" --agent "<执行器名>" --stream --run-dir "<目录>"
-操作限于这条命令，以及宿主把它转入后台时用原句柄等待、取回最终输出。回执阅读、Git 检查和业务验收由主管负责。
-命令退出即返回 ID、最终输出中该 ID 的状态及主管给定的回执路径 <回执绝对路径>。若返回 busy、执行错误或没有该 ID 的状态，原样报告给主管后结束。
+run <route> --workspace <项目目录> [--brief-file <UTF-8文件> | --brief <简报>] [--ref <参考文件>] [--output <产物>] [--access read|write] [--agent <执行器> --model <模型> --level <档位>] [--conversation <agy会话ID>]
+catalog --workspace <项目目录>
+check --workspace <项目目录>
 ```
 
-优先等原生完成通知，让用户能在主聊天继续说话。详细工具活动显示在原生任务卡。主聊天仅在有影响结论的发现、阻塞、改派或需要用户决定时更新。通知无法取得或句柄丢失时，先查 `result --run-dir "<目录>"`。若有外部步骤在执行，可直接调用 `result --run-dir "<目录>" --wait 60 --wait-for state` 等待状态变化。纯原生 Claude 步骤等宿主通知。已取得正式回执后即可验收，同一 ID 的迟到通知只处理一次。
+- 简报写清任务、可写范围、相关上下文、期望输出和验收条件。项目内已有 UTF-8 简报时优先传 `--brief-file`。简单任务可用 `--brief` 传妥善引用的固定短句。多行文本或包含 shell 特殊字符的用户原话可通过文件或 UTF-8 标准输入传入。逐个用 `--ref` 指定参考文件，用 `--output` 声明目标文件，路径相对项目且以 `/` 分隔。只有聊天里可见的附件，由主管提炼所需内容。执行器必须查看原件时，先确认它能打开原件。
+- 普通步骤默认只读。需要制作、修改或接入文件时显式传 `--access write`。文件名预先确定时声明输出。工程修复的文件范围暂不明确时，要求报告实际改动与测试。`image` 默认写入，至少声明一个输出，且每个输出都是 PNG。下例从项目根目录运行，Windows 将 `python3` 换为 `py -3`。
 
-### 调整、恢复与验收
+```bash
+python3 "${CLAUDE_SKILL_DIR}/scripts/flow.py" run review --workspace "." --brief '审查重复领奖的触发条件，列出代码位置和后果。' --ref "src/reward.ts"
+python3 "${CLAUDE_SKILL_DIR}/scripts/flow.py" run image --workspace "." --brief-file "briefs/coin.txt" --output "assets/coin.png"
+```
 
-- 用户补充要求时，把它传入受影响的待执行步骤。外部 CLI 启动后收不到主聊天的新消息。若纠正使在途工作失效，用原生句柄停止受影响的任务，待确认退出后按新要求接续。若用户只说“停止”，停止派发，按原生句柄停止本次在途任务，核对命令退出和已产生的结果，说明实际停止或仍待确认的步骤，等用户指示再启动。
-- 修改计划时，先查询状态，用 `input-path --workspace "<项目>"` 取得新路径，写入修订后的完整 `steps`，再用 `revise --run-dir "<目录>" --spec "<文件>"`。保留已开始步骤的原定义。重试前确认原执行已退出且已检查必要产物，使用 `retry` 列出需要重试的失败、中断或受阻 ID。能力明显下降的改派由用户决定。
-- 升级后若恢复命令提示某步的路由已移除、模型绑定或派发方式改变，先用 `result` 核对旧回执和在途步骤。沿用已验收的产物作为输入，只为尚待交付的工作重新预览计划。
-- Claude 原生步骤用 `input-path` 准备新的回执文件，写入 `{"status":"success","summary":"交付结果和验证依据"}` 或 `failed` 加具体原因，再执行 `complete --run-dir "<目录>" --step "<ID>" --claim "<领取码>" --reply "<文件>"`。已领取的旧步骤只由持有领取码的会话交回。`busy` 时跟踪原调用；`recovery_required` 时逐项核对保存的回执。
-- **恢复**。查询结果列出 `recovery_steps` 时，逐个执行 `continue --one-step --step "<ID>" --run-dir "<目录>"` 结算遗留回执。外部启动器失锁且没有回执时，步骤记为中断，保留已有成果。若宿主被强制关闭，失锁只证明启动器已退出，原 CLI 的退出状态单独核实；仍无法确认时标为待核实。活跃步骤跟踪原调用，旧运行沿用保存的执行顺序。
-- **最终验收**。由主管按 ID 读一次完整回执，新运行位于 `steps/<ID>/step-result.json`，旧运行为 `steps/<ID>/result.json`。结合用户要求核对声明的产物或验证依据。单步只读分析直接给出结论、依据和影响；多步统一汇总。失败时推进独立工作，明确剩余阻塞。只有预览、需要恢复或用户要查看细节时才附运行目录。
+### 补充、停止与交付
+
+在主聊天接收新要求，更新受影响的任务、依赖和简报。对正在运行的原生 Claude 任务，按宿主支持的方式转达。外部 CLI 只收到启动时给它的内容。补充不会影响已派工作时，等其完成再追加问题。若补充使正在做的工作失效，先停止受影响的句柄，确认命令退出并检查已写文件，再按新要求启动。Antigravity 返回可用的原会话 ID 时，可在该次调用结束后用同项目、同模型的 `run … --conversation <ID>` 提交新简报，主管把追问结果带回当前聊天。
+
+优先接收原生完成通知，需查详情时查看原句柄的输出。出现影响结论的发现、阻塞或改派时，在主聊天更新。用户说“停止”时，停止派发并通过宿主停止本次在途工作，说明哪些已退出、哪些仍待确认。强制关闭后若无法确认原 CLI 已退出，先核查再重试，避免对同一产物重复写入。
+
+读取任务的最终输出，用用户约定的条件验收。分析给出结论和文件依据，代码变更核对 diff 与测试，图片核对目标 PNG 和画面，性能结论给出场景、测量方法和前后数据。将实际交付、未完成项和验证限制一次汇总到主聊天。
+
+用户说“继续”时，从当前 Desktop 对话、原生任务和实际产物确定剩余工作。若用户提供旧版运行目录，可只读检查其中的计划、步骤结果和项目产物。将已核实的结果纳入新计划，余下工作在当前 Desktop 会话发起。
 
 本次请求
 

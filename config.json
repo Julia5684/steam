@@ -1,11 +1,9 @@
 {
   "version": 1,
-  "supervisor": { "agent": "claude", "model": "inherit", "level": "inherit" },
   "agents": {
     "claude": {
       "enabled": true,
       "adapter": "claude",
-      "executable": null,
       "models": {
         "sonnet": { "levels": ["low", "medium", "high", "xhigh", "max"], "default": "high" },
         "opus": { "levels": ["low", "medium", "high", "xhigh", "max"], "default": "medium" }
@@ -36,23 +34,23 @@
   "routes": {
     "bug_fix":        { "description": "定位常规缺陷、修复并完成回归验证", "agent": "codex", "model": "gpt-6.2-sol", "level": "high" },
     "complex_bug":    { "description": "查明状态、数据、兼容性或时序错误，完成获准的复杂修复与回归", "agent": "codex", "model": "gpt-6.2-astra", "level": "high" },
-    "implementation": { "description": "按已定方案开发、重构和测试，按已定口径整理数据、编排文稿或绘制真实数值图表", "agent": "codex", "model": "gpt-6.2-sol", "level": "ultra" },
+    "implementation": { "description": "按已定方案编码、重构、测试或制作特效资源，也可整理数据、编排文稿或绘制真实数值图表", "agent": "codex", "model": "gpt-6.2-sol", "level": "ultra" },
     "integration":    { "description": "将已有模块、资源、动画或特效接入项目入口、交互和状态机", "agent": "codex", "model": "gpt-6.2-sol", "level": "ultra" },
     "image":          { "description": "用 Codex 内置 $imagegen 新绘或改绘位图素材，交付实际图片文件", "agent": "codex", "model": "gpt-6.2-astra", "level": "high" },
-    "motion_ux":      { "description": "评审操作反馈，设计或实现局部 UI 动画、界面转场和可运行交互原型", "agent": "claude", "model": "opus", "level": "medium" },
-    "vfx":            { "description": "设计并制作可触发的粒子效果，按需试作材质、Shader 等引擎特效", "agent": "antigravity", "model": "gemini-pro-orchestrator-neon", "level": "default" },
-    "tech_validation": { "description": "用最小可运行示例验证指定技术、接口或运行环境的可行性", "agent": "antigravity", "model": "gemini-pro-orchestrator-neon", "level": "default" },
+    "motion_ux":      { "description": "确定界面视觉层级、布局和操作反馈，设计或实现局部动画、转场与交互原型", "agent": "claude", "model": "opus", "level": "medium" },
+    "vfx":            { "description": "设计特效的视觉表现，交付节奏、层次、触发与中断行为以及制作验收标准", "agent": "claude", "model": "opus", "level": "medium" },
+    "alternatives":   { "description": "围绕同一目标提出有实质差异的备选方向，说明各自代价和适用条件", "agent": "antigravity", "model": "gemini-pro-orchestrator-neon", "level": "default" },
+    "reader_feedback": { "description": "从指定读者的视角试读现稿，指出歧义、卡点和缺失的信息", "agent": "antigravity", "model": "gemini-pro-orchestrator-neon", "level": "default" },
+    "prototype_compare": { "description": "在相同输入和观察条件下试作几个小样，交付可比较的原型与差异", "agent": "antigravity", "model": "gemini-pro-orchestrator-neon", "level": "default" },
+    "tech_validation": { "description": "针对单一技术假设或接口做有界的最小验证，交付运行入口、观察结果和适用条件", "agent": "antigravity", "model": "gemini-pro-orchestrator-neon", "level": "default" },
     "perf_capture":   { "description": "按已定方案埋点、采样或整理性能记录", "agent": "codex", "model": "gpt-6.2-sol", "level": "high" },
-    "perf_analysis":  { "description": "固定单一场景或组件，建立性能基线，用单因素对照定位局部瓶颈", "agent": "antigravity", "model": "gemini-pro-orchestrator-neon", "level": "default" },
-    "perf_attribution": { "description": "已有可比基线与跨组件关联或环境差异证据，仍需多轮对照实验归因", "agent": "antigravity", "model": "gemini-pro-orchestrator", "level": "default" },
+    "perf_analysis":  { "description": "建立可复现的场景基线，结合采样和对照诊断局部性能瓶颈", "agent": "codex", "model": "gpt-6.2-sol", "level": "high" },
+    "perf_attribution": { "description": "依据可比基线核对跨组件、跨环境证据，通过对照实验判断因果", "agent": "codex", "model": "gpt-6.2-astra", "level": "high" },
+    "perf_experiment": { "description": "按给定假设只改变一个变量，报告基线、实验组、测量口径和原始观测", "agent": "antigravity", "model": "gemini-pro-orchestrator-neon", "level": "default" },
     "perf_fix":       { "description": "落实已定位的性能优化并复测", "agent": "codex", "model": "gpt-6.2-sol", "level": "high" },
     "review":         { "description": "代码审查，按严重度报告问题、位置和验证建议", "agent": "codex", "model": "gpt-6.2-astra", "level": "high" },
     "project_analysis": { "description": "梳理架构、调用链与变更影响，权衡方案或核对多来源证据与指标口径", "agent": "codex", "model": "gpt-6.2-astra", "level": "high" },
     "documentation":  { "description": "围绕读者要完成的操作或决定组织信息，写作或改写完整文本", "agent": "claude", "model": "opus", "level": "medium" },
-    "generalist":     { "description": "交付六个专项职责之外的独立产物，例如音频或 3D 网格，先核实制作工具与验收条件", "agent": "codex", "model": "gpt-6.2-sol", "level": "high" }
-  },
-  "limits": {
-    "max_steps": 8,
-    "max_calls": { "codex": 5, "antigravity": 2, "claude": 2 }
+    "generalist":     { "description": "制作其他独立产物，例如音频或 3D 网格，先核实可用工具和验收条件", "agent": "codex", "model": "gpt-6.2-sol", "level": "high" }
   }
 }
