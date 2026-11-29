@@ -1,48 +1,67 @@
 # /steam
 
-在 Claude Code Desktop 打开本地项目的 **Code** 会话，输入 `/steam 任务`。你始终在同一个聊天里提要求、看结果和补充意见。Claude 负责澄清、分工和验收。它可以自己完成任务、派原生 Claude 子代理，或通过 Desktop 的后台 shell 调用本机 Codex 和 Antigravity。
+在 Claude Code Desktop 打开本地项目的 **Code** 会话，手动输入 `/steam 任务`。你在这个聊天提需求和拍板，Claude 负责拆解、派工、验收和反馈。你可以随时在原聊天补充要求、停止工作或继续上次的任务。
 
-## 使用
+## 安装与首次使用
 
-| 输入 | 行为 |
+1. 将整个仓库复制或链接为个人技能目录下的 `steam` 文件夹。Windows 路径为 `%USERPROFILE%\.claude\skills\steam\`，macOS 和 Linux 为 `~/.claude/skills/steam/`。保留 `SKILL.md`、`config.json`、`bin/`、`scripts/` 和 `references/` 的相对位置。若复制或解压时丢失执行位，在 macOS 或 Linux 的 Bash 中运行 `chmod +x ~/.claude/skills/steam/bin/{agy-ask,codex-worker,codex-browser}`。
+2. 在 Desktop 能访问的同一环境配置 Python 3.10+、Codex CLI 和 Antigravity 的 `agy`，按需要登录自己的账号。三个脚本会查找可用的 Python；解释器装在自定义位置时，可在启动环境中将 `STEAM_PYTHON` 设为其完整路径。要派浏览器任务时，打开本机 Google Chrome 与目标网页，并按下一节接通实际执行任务的 Codex CLI。
+3. 在项目的本地 Code 聊天输入 `/steam --check` 查看 CLI、可核实的登录状态和模型配置。模型账户权限与实际浏览器连接要在对应任务里验证。输入 `/steam --plan 为现有应用增加离线记账` 即可试用双方案规划。看完后在原聊天说“按这个方案开始”。
+
+### 接通本机 Chrome
+
+如果外部 Codex 能通过已授权的 Chrome 扩展读取目标页面，直接使用该连接。Desktop 能操控 Chrome 的电脑上，独立 CLI 仍可能报告 `Local browser access is unavailable for this chat`。此时可以用 Google 官方的 Chrome DevTools MCP 连接正在运行的 Chrome。
+
+1. 在本机 Chrome 144 或更新版打开 `chrome://inspect/#remote-debugging`，由本人启用远程调试。打开希望委派的实际页面。
+2. 如果 Codex CLI 已有 `chrome-devtools` 或 `chrome_devtools` 连接，确认它连接到正在使用的 Chrome。否则可用 Node.js 和 npm 将 Google 的 `chrome-devtools-mcp` 安装到本机技能缓存。在 Windows PowerShell 运行下列命令，macOS 或 Linux 将 `npm.cmd` 换为 `npm`。脚本可从这个目录或 PATH 找到已安装的包，用 `--autoConnect` 连接。配置仅传给本次浏览器子进程，省去修改全局 Codex 配置的步骤。[Chrome DevTools 的客户端配置](https://github.com/ChromeDevTools/chrome-devtools-mcp/blob/main/docs/client-configurations.md#codex)
+
+   ```powershell
+   npm.cmd install --prefix "$HOME/.cache/steam/chrome-devtools" --no-audit --no-fund chrome-devtools-mcp
+   ```
+
+3. 在主聊天输入 `/steam 用 codex-browser 读取我在本机 Chrome 已打开的目标页面，带回页面标题和网址`，补充实际网址。Chrome 弹出连接请求时，由本人核对请求并决定是否点 **Allow**。明确拒绝时任务随即停止。Claude 从本轮页面快照核对页面自身的实际网址和内容，符合任务要求后才报告成功。要求交付截图时，还会打开截图文件，与同页快照分别核实。[Google 官方连接说明](https://developer.chrome.com/docs/devtools/agents/use-cases/auto-connect)
+
+### 常用请求
+
+| 你可以输入 | 主聊天里会得到什么 |
 | --- | --- |
-| `/steam 对比两种领奖反馈，让我看得出哪个更适合连点` | Claude 按需请 Gemini 交两份可比较的小样，在主聊天展示差异。 |
-| `/steam 为什么领奖动画掉帧？查明原因，修完用同一场景复测` | GPT 负责采样、定位与复测。若两个假设会导向不同修复，可让 Gemini 独立运行一个对照实验。 |
-| `/steam 生成一枚透明金币，保存到 assets/coin.png` | Codex 调用内置生图工具，脚本核对目标文件和可获得的来源证据，Claude 看图验收。 |
-| `/steam --plan 为结算页加奖励反馈` | Claude 在主聊天给出分工、依赖和交付标准。你可以在原聊天说“按这个计划做”。 |
-| `/steam --check` | 查看本机外部 CLI、可核实的登录状态和配置的模型档位。模型目录可用，仍需在实际运行时确认账户权限。 |
+| `/steam --plan 选一种适合离线记账的存储方式` | Claude 和 Gemini 各拟一份。Claude 核实依据后给一份合并方案，说明共识、建议、理由和待选项。本轮止于方案。 |
+| `/steam 重新设计结算页，让玩家看清本次奖励` | 换主视觉时，先看两到三份样稿再选方向。Claude 起草文案与交互，Gemini 按受众和任务提意见，Claude 对照产品实际功能定稿。 |
+| `/steam 按既定导入接口实现流水批处理并审查` | Codex 在指定工作树实现模块。Claude 亲自看差异、重跑测试，在进入 CI 前交给 Codex 审查。 |
+| `/steam 用已登录的 Chrome 核对后台导出流程，带回截图` | Codex 在本机 Chrome 检查流程并返回证据。需要本人验证或连接缺失时直接在主聊天说明。 |
+| `/steam 生成一枚透明金币，保存到 assets/coin.png` | Codex 用内置生图工具生成 PNG，Claude 结合实际画面和执行器取得的证据验收。 |
 
-独立任务可以并行。要读对方的输出、修改同一文件或依赖你尚未决定的事项时，Claude 先等上游结果。短任务直接交付；运行较久的命令在 **Background tasks** 中可查看输出或停止。若你修改了要求，Claude 会判断哪些工作仍然有效。对于已经发出的外部调用，它可在完成后追加一轮，或先确认原任务退出再重做。Gemini 的后续调用使用该项任务返回的会话 ID。[Desktop 后台任务](https://code.claude.com/docs/en/desktop#watch-background-tasks) · [Antigravity 会话续问](https://antigravity.google/docs/cli/headless/#continue-a-conversation)
+## 怎么分工
 
-## 按交付物分工
+- **Claude 对交付负责。** 小任务直接做。涉及架构、存储或长期服务选择等大决策，或你明确点名双方案时，Claude 将你的原话与必要背景发给 Gemini，同时自己拟案。两份独立完成后，Claude 对照代码、实测或线上事实裁定分歧。在已授权的范围内能确定做法就继续执行，尚有影响结果的取舍才请你拍板。`--plan` 遇到小而明确的事项只给简明方案，大需求照样调用 Gemini；交付方案后均等你的执行指令。如果 Gemini 调用失败，Claude 会标明现有方案的实际来源。
+- **Gemini 做独立规划、文案和交互顾问。** 独立规划只接收现状和目标。做顾问时需要先看到草案、面向谁、用户要做成什么。对于几字微调，Claude 可以直接处理。你还可请 Gemini 试读文稿、做对照原型、验证一个技术假设或跑单变量实验。
+- **Codex 实现独立模块，或执行复杂浏览任务。** 接口明确、和页面解耦的成块后端、算法、数据或性能工作交给 `codex-worker`，默认 GPT-6.2 Astra / xhigh。Claude 处理前端、视觉动效、小修及需要来回对接页面的功能。简单网页核实由 Claude 完成；登录后台、跨站多步任务、多来源调研交给 `codex-browser`，默认 GPT-6.2 Sol / high。
+- **每个经手的代码合并请求在进入 CI 前审查。** 常规审查用 GPT-6.2 Sol / high，金额、登录和权限、外发消息、外部协作平台写入等敏感改动用 xhigh。严重且有具体触发条件的问题会阻断，其余列为建议。Claude 修复、复验并复查同类问题。两轮后仍有阻断，Claude 在当前聊天列出理由，由你决定放行或续审。这是 `/steam` 会话中的交付流程，仓库的 CI 及分支保护由项目维护。
 
-| 主责 | 常见交付 |
-| --- | --- |
-| Claude | 与你确定目标和取舍，设计视觉层级、特效表现和交互节奏，完成面向读者的文稿。需要原型时可直接交可运行的设计。 |
-| Gemini（Antigravity） | 提供不同的方案、从读者角度指出一个具体障碍、制作可比较的小样、验证一个受限的技术问题，或独立运行单变量实验。技术结论附环境、复跑方法及实际输出。 |
-| GPT（Codex） | 按已定方向制作与接入、修复缺陷、审查代码、核对数据和工程证据。常规性能调查从基线跟到复测，复杂性能归因附可验证的因果依据。位图生成和编辑走专用生图调用，真实数值图表按数据验收。 |
+Claude 按你的实际授权合并、推送和发布。只有验证到线上结果才汇报已上线。模型支持的档位在 `config.json` 中维护，你也可在任务里点名执行器、型号或推理档位。缺少权限或模型时，Claude 会说明影响，等你决定是否替换。
 
-例如，按钮的反馈时机和金币运动的节奏交 Claude 设计，已经定稿的粒子效果由 GPT 实现并接入。只有需要比较两种游戏内表现时才派 Gemini 试作。主管用步骤简报传递必要的聊天内容，并确认执行器能打开所需的参考文件。
+## 三个脚本怎么用
 
-`config.json` 声明各步骤默认使用的执行器、型号和推理档位，以及 CLI 可执行路径。主管继承 Desktop 当前会话。原生 Claude 工作在 Desktop 内完成，外部任务只启动选定的一项。可按需通过 `scripts/flow.py catalog` 查看完整路由和档位。
+通常只需使用聊天中的 `/steam`。三个脚本也能从目标项目的 Bash 中独立运行。以下示例把个人技能目录下的 `bin` 加入**当前 shell** 的 PATH；也可以直接用脚本的完整路径。在 Windows Desktop 的 Bash 里使用同样的语法。
 
-## 安装
-
-把本仓库放置或链接到 Claude Code 的个人技能目录，并保证 `SKILL.md`、`config.json` 和 `scripts/` 位于同一层。Windows 本地会话使用 `%USERPROFILE%\.claude\skills\steam\`，macOS 和 Linux 使用 `~/.claude/skills/steam/`。在同一环境安装并登录你要委派的 CLI。Codex 使用 ChatGPT 账户，Antigravity 使用已登录的 `agy`。调用外部 CLI 和检查产物需要 Python 3.10 或更新版本，仅用标准库；Windows 可用 `py -3` 或现成的 Python 解释器路径。
-
-## 外部调用与验收
-
-普通使用只需输入 `/steam`。脚本每次运行一个外部步骤，从标准输入读取 UTF-8 简报，也可用 `--brief-file` 读取项目内已有文件。用 `--ref` 传项目内参考文件。普通写入任务声明 `--access write`，已知目标用 `--output` 指定。在下面的命令中，工作目录是目标项目，示例解释器和技能路径适用于 macOS/Linux。
-
-```sh
-python3 ~/.claude/skills/steam/scripts/flow.py run tech_validation --workspace . --brief-file briefs/compatibility.txt
-python3 ~/.claude/skills/steam/scripts/flow.py run image --workspace . --brief-file briefs/coin.txt --output assets/coin.png
+```bash
+export PATH="$HOME/.claude/skills/steam/bin:$PATH"
+agy-ask "." '为离线账本比较可行的存储方案，给出依据与待核实项。'
+agy-ask --copy "." '目标用户首次记账。对照结算页草案和操作路径，指出歧义并给修改建议。'
+codex-worker "../ledger-worktree" '按已定导入接口处理空金额行，补上回归测试。'
+codex-worker --resume "<上次返回的会话ID>" "../ledger-worktree" '检查同类批量导入入口。'
+codex-browser '在本机 Chrome 核对已授权后台的导出入口，带回网址和页面观察。'
+codex-browser --resume "<上次返回的会话ID>" --access write '在同一后台核对空列表，将截图保存为工作区的 empty-list.png。'
 ```
 
-外部 CLI 的权限拒绝、失败或不完整终态会报告给 Claude。声明的文件要存在、非空且相对调用前有内容变化。生图步骤必须指定 PNG，另查格式和数据完整性；返回中标明取得了原生工具事件、匹配到本轮原图，还是仅取得文件和执行器自述。尺寸、透明区域、构图和实际显示效果按任务简报另行验收。没有预定输出路径的代码改动由 Claude 核对 diff 和测试结果。
+示例里的工作树、目标网页与任务简报换成自己的。浏览器任务从目标项目目录启动，每轮对本地文件默认只读。查网页或在聊天交付调研结论直接调用；要把截图或长报告保存到项目中，当轮传 `--access write`，续问也一样。网页操作始终按你授予的权限执行。
 
-## 中断与旧运行
+如果要核对多个网址，Claude 会逐个检查目标页快照；发生跳转时还会核对跳转记录和落地页。简报里混有背景或禁止访问的链接时，可为每个真正需要核对的地址传一次 `--target-url URL`。开放式调研只需给问题和范围，可以在调研过程中发现来源。
 
-重新打开原 Desktop 聊天后，说“继续刚才的任务”。Claude 核对原生任务、已知的外部会话 ID、项目文件和测试结果。确认原命令已经退出后，再补剩余工作。
+三个入口都接受 `--model` 和 `--level`，例如 `agy-ask --copy --model gemini-4-neon --level high "." '核对确认按钮的文案。'`。省略两项时，新任务走路由默认值，Codex 续问沿用上次实际使用的组合；单传新型号按该型号默认档，单传档位沿用当前型号。收到任务补充时可凭实际会话 ID 续问。
 
-0.3.x 留下的 `.workbench/steam-run-*/` 仍可作为证据。在原聊天指出目录，Claude 可读取 `run-state.json`（更早版本为 `state.json`）和各步的 `step-result.json` 或 `result.json`，核对已经交付的文件。0.4 起的新任务由 Desktop 调度，省去了磁盘计划、步骤领取码和逐步重放。
+运行较久的外部命令在 Desktop 的 **Background tasks** 查看或停止。安装依赖、测试结果、截图或修改的文件由主管核对。Windows 解释器用法、全部专用路由、声明 PNG 等产物、性能复测，以及旧运行恢复，见[执行参考](references/execution.md)。
+
+## 方法来源
+
+多模型分工、独立出方案、文案顾问、操作浏览器和分级审查来自数字生命卡兹克（@Khazix0918）的分享。文章给出了三个自定义命令的职责和调用方式。本仓库提供可安装的独立实现，并适配 Desktop 手动入口、本机 Chrome 和主聊天通知。作者团队使用的远程 Mac、飞书通知、权限约定和交付署名按各自项目的实际配置处理。[原帖](https://x.com/Khazix0918/status/2124680457623425334) · [可读全文](https://threadnavigator.com/thread/2124680457623425334/)

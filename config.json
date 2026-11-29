@@ -34,7 +34,7 @@
   "routes": {
     "bug_fix":        { "description": "定位常规缺陷、修复并完成回归验证", "agent": "codex", "model": "gpt-6.2-sol", "level": "high" },
     "complex_bug":    { "description": "查明状态、数据、兼容性或时序错误，完成获准的复杂修复与回归", "agent": "codex", "model": "gpt-6.2-astra", "level": "high" },
-    "implementation": { "description": "按已定方案编码、重构、测试或制作特效资源，也可整理数据、编排文稿或绘制真实数值图表", "agent": "codex", "model": "gpt-6.2-sol", "level": "ultra" },
+    "implementation": { "description": "实现接口和验收标准已明确的独立模块，或按既定要求制作资源、整理数据和图表", "agent": "codex", "model": "gpt-6.2-astra", "level": "xhigh" },
     "integration":    { "description": "将已有模块、资源、动画或特效接入项目入口、交互和状态机", "agent": "codex", "model": "gpt-6.2-sol", "level": "ultra" },
     "image":          { "description": "用 Codex 内置 $imagegen 新绘或改绘位图素材，交付实际图片文件", "agent": "codex", "model": "gpt-6.2-astra", "level": "high" },
     "motion_ux":      { "description": "确定界面视觉层级、布局和操作反馈，设计或实现局部动画、转场与交互原型", "agent": "claude", "model": "opus", "level": "medium" },
@@ -48,7 +48,9 @@
     "perf_attribution": { "description": "依据可比基线核对跨组件、跨环境证据，通过对照实验判断因果", "agent": "codex", "model": "gpt-6.2-astra", "level": "high" },
     "perf_experiment": { "description": "按给定假设只改变一个变量，报告基线、实验组、测量口径和原始观测", "agent": "antigravity", "model": "gemini-pro-orchestrator-neon", "level": "default" },
     "perf_fix":       { "description": "落实已定位的性能优化并复测", "agent": "codex", "model": "gpt-6.2-sol", "level": "high" },
-    "review":         { "description": "代码审查，按严重度报告问题、位置和验证建议", "agent": "codex", "model": "gpt-6.2-astra", "level": "high" },
+    "review":         { "description": "独立审查准备合并的代码，区分有具体触发条件的阻断项与建议", "agent": "codex", "model": "gpt-6.2-sol", "level": "high" },
+    "review_deep":    { "description": "深入审查涉及资金、权限、登录、对外发送或写入第三方系统的变更", "agent": "codex", "model": "gpt-6.2-sol", "level": "xhigh" },
+    "browser":        { "description": "通过本机 Chrome 执行跨页面操作或多来源调研，交回可核对的来源或产物", "agent": "codex", "model": "gpt-6.2-sol", "level": "high" },
     "project_analysis": { "description": "梳理架构、调用链与变更影响，权衡方案或核对多来源证据与指标口径", "agent": "codex", "model": "gpt-6.2-astra", "level": "high" },
     "documentation":  { "description": "围绕读者要完成的操作或决定组织信息，写作或改写完整文本", "agent": "claude", "model": "opus", "level": "medium" },
     "generalist":     { "description": "制作其他独立产物，例如音频或 3D 网格，先核实可用工具和验收条件", "agent": "codex", "model": "gpt-6.2-sol", "level": "high" }
