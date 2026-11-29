@@ -23,7 +23,7 @@ codex-browser [--resume ID] [--model MODEL] [--level LEVEL] [--access read|write
 
 追加前应先等上一轮结束。Codex 实现继续使用原工作树，Codex 浏览器回到原项目目录再续问。浏览器的本地文件权限每轮默认只读。要将截图或长报告写入工作区，该次调用显式传 `--access write`，续问写文件时同样要传。网页操作按用户对该任务的授权执行，遇到明确的授权拒绝立即停止并在主聊天报告。
 
-独立 CLI 无法使用 Desktop 的 Chrome 连接时，命令可沿用 Codex 已配置的 `chrome-devtools` 或 `chrome_devtools` 连接。也可从 `~/.cache/steam/chrome-devtools/` 或 PATH 找到官方包，自动用 `--autoConnect` 在本次浏览器子进程中配置连接。验收网页工作需要本轮成功的页面快照。原生 Chrome 连接的回执须含本标签的实际 URL 与 DOM 内容，Chrome DevTools 的 `take_snapshot` 须含根页面的实际 URL 与页面节点。主管据此核对网页、目标账户和结论。任务还要求截图时，保留同页快照，并打开已保存的截图文件核对画面。[本机 Chrome 安装说明](../README.md)
+独立 CLI 无法使用 Desktop 的 Chrome 连接时，命令可沿用 Codex 已配置的 `chrome-devtools` 或 `chrome_devtools` 连接。也可从 `~/.cache/steam/chrome-devtools/` 或 PATH 找到官方包，自动用 `--autoConnect` 在本次浏览器子进程中配置连接。验收网页工作需要本轮成功的页面快照。原生 Chrome 连接的回执须含本标签的实际 URL 与 DOM 内容，Chrome DevTools 的 `take_snapshot` 须含根页面的实际 URL 与页面节点。主管据此核对网页、目标账户和结论。任务还要求截图时，保留同页快照，并打开已保存的截图文件核对画面。[本机 Chrome 安装说明](../README.zh-CN.md#接通本机-chrome)
 
 多网址任务需逐个取得目标页的本轮快照。遇到跳转，要有本轮浏览器记录的请求地址与落地地址对应关系，以及落地页快照。简报混有目标、背景或禁止访问的链接时，重复传 `--target-url` 列出要核对的全部地址。此时只有显式列出的目标需要页面证据。开放式调查可直接给问题与范围，来源由执行器在调查中确定。
 
